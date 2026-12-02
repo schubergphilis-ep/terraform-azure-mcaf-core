@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.0](https://github.com/schubergphilis-ep/terraform-azure-mcaf-core/compare/v1.0.0...v2.0.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* `container_registry.enable_trust_policy` is removed and `container_registry.georeplications[*].regional_endpoint_enabled` is renamed to `global_endpoint_routing_enabled`. Terraform does not error on the old names, so check your configuration for them.
+
+### 🚀 Features
+
+* support azurerm v5 and bump all child module calls ([#11](https://github.com/schubergphilis-ep/terraform-azure-mcaf-core/issues/11)) ([93999c9](https://github.com/schubergphilis-ep/terraform-azure-mcaf-core/commit/93999c91e6e35f1bb4c8c145e2cf800ad62d0b48))
+
 ## [1.0.0](https://github.com/schubergphilis-ep/terraform-azure-mcaf-core/compare/v0.7.2...v1.0.0) (2026-08-04)
 
 

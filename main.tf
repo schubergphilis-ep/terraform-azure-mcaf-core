@@ -91,7 +91,7 @@ module "recovery_services_vault" {
 module "boot_diag_storage_account" {
   count   = var.boot_diag_storage_account != null ? 1 : 0
   source  = "schubergphilis-ep/mcaf-storage-account/azure"
-  version = "3.3.0"
+  version = "4.0.0"
 
   name                              = var.boot_diag_storage_account.name
   location                          = var.location
@@ -101,8 +101,6 @@ module "boot_diag_storage_account" {
   account_kind                      = "StorageV2"
   access_tier                       = var.boot_diag_storage_account.access_tier
   infrastructure_encryption_enabled = var.boot_diag_storage_account.infrastructure_encryption_enabled
-  system_assigned_identity_enabled  = var.boot_diag_storage_account.system_assigned_identity_enabled
-  user_assigned_identities          = var.boot_diag_storage_account.user_assigned_identities
   immutability_policy               = var.boot_diag_storage_account.immutability_policy
   storage_management_policy         = var.boot_diag_storage_account.storage_management_policy
   tags                              = merge(var.boot_diag_storage_account.tags, var.tags)
@@ -111,6 +109,8 @@ module "boot_diag_storage_account" {
     resource_versionless_id = module.keyvault_with_cmk.cmkrsa_resource_versionless_id
     versionless_id          = module.keyvault_with_cmk.cmkrsa_versionless_id
   } : null
+
+  allow_storage_data_scanner_private_link_access = var.boot_diag_storage_account.allow_storage_data_scanner_private_link_access
 
   network_configuration = {
     https_traffic_only_enabled      = true

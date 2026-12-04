@@ -85,15 +85,14 @@ DESCRIPTION
 variable "boot_diag_storage_account" {
   description = "Configure a Boot diagnostics Storage Account for the subscription, Boot Diagnostics Storage Accounts must be publically accessible, do not support Zone Redundant Storage and do not support storage tiering settings"
   type = object({
-    name                              = string
-    account_tier                      = optional(string, "Standard")
-    account_replication_type          = optional(string, "LRS")
-    access_tier                       = optional(string, "Hot")
-    infrastructure_encryption_enabled = optional(bool, true)
-    cmk_encryption_enabled            = optional(bool, false)
-    system_assigned_identity_enabled  = optional(bool, false)
-    user_assigned_identities          = optional(set(string), [])
-    ip_rules                          = optional(set(string), null)
+    name                                           = string
+    account_tier                                   = optional(string, "Standard")
+    account_replication_type                       = optional(string, "LRS")
+    access_tier                                    = optional(string, "Hot")
+    infrastructure_encryption_enabled              = optional(bool, true)
+    cmk_encryption_enabled                         = optional(bool, false)
+    ip_rules                                       = optional(set(string), null)
+    allow_storage_data_scanner_private_link_access = optional(bool, true)
     storage_management_policy = optional(object({
       blob_delete_retention_days      = optional(number, 90)
       container_delete_retention_days = optional(number, 90)

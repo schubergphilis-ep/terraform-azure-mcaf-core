@@ -33,6 +33,11 @@ module "keyvault_with_cmk" {
   subnet_ids                      = var.key_vault.subnet_ids
   network_bypass                  = var.key_vault.network_bypass
 
+  private_endpoint = {
+    subnet_id = var.key_vault.subnet_id
+    tags      = var.key_vault.tags != null ? var.key_vault.tags : var.tags
+  }
+
   customer_managed_key = var.key_vault.cmk_keys_create ? {
     rsa_key_name    = var.key_vault.cmkrsa_key_name
     rotation_period = var.key_vault.cmk_rotation_period
@@ -42,7 +47,7 @@ module "keyvault_with_cmk" {
   } : null
 
   keys = var.key_vault_key
-  tags = var.tags
+  tags = var.key_vault.tags != null ? var.key_vault.tags : var.tags
 }
 
 moved {

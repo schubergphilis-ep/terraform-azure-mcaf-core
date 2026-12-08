@@ -12,6 +12,7 @@ variable "location" {
 variable "key_vault" {
   type = object({
     name                            = string
+    subnet_id                       = string
     enabled_for_disk_encryption     = optional(bool, false)
     enabled_for_deployment          = optional(bool, false)
     enabled_for_template_deployment = optional(bool, false)
@@ -29,7 +30,7 @@ variable "key_vault" {
     cmk_expiry_period               = optional(string, "P2Y")
     cmk_notify_period               = optional(string, "P30D")
     cmk_expiration_date             = optional(string, null)
-    tags                            = optional(map(string), {})
+    tags = optional(map(string), {})
   })
 }
 

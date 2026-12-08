@@ -1,5 +1,146 @@
 # Upgrading
 
+## Upgrading to v3.0.0
+
+v3.0.0 updates the storage account module behind `boot_diag_storage_account` to v4.0.0. It has two things to check:
+
+1. [Removed inputs for the storage account identity](#removed-inputs-for-the-storage-account-identity): remove `system_assigned_identity_enabled` and `user_assigned_identities` from `boot_diag_storage_account`.
+2. [Upgrade can fail with IncompatibleValuesForEncryptionProperties](#upgrade-can-fail-with-incompatiblevaluesforencryptionproperties): if `cmk_encryption_enabled = true`, check the key vault URI stored on the storage account before you apply.
+
+If you are upgrading from v1.x, read [Upgrading to v2.0.0](#upgrading-to-v200) as well.
+
+The module takes care of the Terraform state itself, so none of this needs `moved` blocks from you.
+Read [What to expect in the plan](#what-to-expect-in-the-plan-v300) before you apply.
+
+### Removed inputs for the storage account identity
+
+The storage account now gets its own user-assigned identity. The module creates it, it has the same name as the
+storage account and lives in the core resource group, and it is the only identity of the account. It replaces the
+system-assigned identity and the `user_assigned_identities` input, so
+`boot_diag_storage_account.system_assigned_identity_enabled` and
+`boot_diag_storage_account.user_assigned_identities` are removed.
+
+Terraform does not report attributes that an object input doesn't declare, it drops them silently. A
+configuration that still sets one of them keeps planning without an error, and the setting has no effect.
+
+**What you need to do:**
+
+1. Remove `system_assigned_identity_enabled` and `user_assigned_identities` from `boot_diag_storage_account`.
+
+   ```diff
+    boot_diag_storage_account = {
+      name                     = "mybootdiag"
+   -  user_assigned_identities = [azurerm_user_assigned_identity.boot_diag.id]
+    }
+   ```
+
+2. If you passed in a user-assigned identity, or used the system-assigned identity, grant the new identity whatever
+   the old one had access to. Anything that referenced the system-assigned identity's principal has to use the new
+   identity instead. The system-assigned identity is removed on upgrade.
+3. Make sure the identity that runs Terraform can create managed identities in the core resource group.
+
+The module also has a new input, `boot_diag_storage_account.allow_storage_data_scanner_private_link_access`. It
+defaults to `true` and adds the private link access for the storage data scanner to the account's network rules, which
+prevents state drift when Defender for Storage is enabled. If you don't have Defender for Storage enabled, set it to
+`false`.
+
+### Upgrade can fail with IncompatibleValuesForEncryptionProperties
+
+This applies if `boot_diag_storage_account.cmk_encryption_enabled = true`. The upgrade changes the account's identity
+and the CMK in one request, and that request can be rejected:
+
+```text
+updating Storage Account (...): performing Create: unexpected status 400 (400 Bad Request) with error:
+IncompatibleValuesForEncryptionProperties: The properties 'encryption.identity, encryption.keyvaultproperties'
+cannot be updated in a single operation.
+```
+
+The plan gives no warning. The only change inside `customer_managed_key` is `user_assigned_identity_id`.
+
+**Am I affected?** You may be if the CMK was applied with azurerm v4, so with v1.x of this module or earlier, even if
+you have moved to v2.x since. azurerm v4 stores the key vault URI on the account with a trailing slash
+(`https://<vault>.vault.azure.net/`), and v2.x doesn't rewrite it. The upgrade sends the key vault URI without the
+slash together with the new identity, and Azure rejects that. Terraform can't show the difference in the plan.
+
+**What you need to do:** check the key vault URI stored on the storage account. If it ends in a slash, rewrite it
+without the slash before you upgrade, in a change that leaves the identity as it is. You can do both in the Azure
+portal or with the Azure CLI.
+
+#### Via the Azure portal
+
+**Am I affected?** Open the storage account's **Encryption** settings. A double slash in the key URI
+(`https://<vault>.vault.azure.net//keys/<key-name>`) means the stored vault URI ends in a slash, so you are affected.
+The portal's normal view doesn't show the trailing slash itself, only the JSON view does, as `keyvaulturi`.
+
+**How to fix it:**
+
+1. In the same **Encryption** settings, save the customer-managed key again with a single slash in the key URI
+   (`https://<vault>.vault.azure.net/keys/<key-name>`). Keep the same identity.
+2. Check that the key URI no longer has a double slash.
+3. Run `terraform apply` for the upgrade. With the URI already normalised, only the identity changes and the apply
+   succeeds.
+
+#### Via the Azure CLI
+
+**Am I affected?** Show the key vault properties stored on the storage account:
+
+```bash
+az storage account show -n <storage-account> -g <resource-group> --query encryption.keyVaultProperties
+```
+
+If `keyVaultUri` ends in `/`, you are affected:
+
+```text
+"keyVaultUri": "https://<vault>.vault.azure.net/"
+```
+
+**How to fix it:**
+
+1. Set the key vault URI without the trailing slash. Use the `keyName` from the output above for `<key-name>`. The
+   command only changes the URI: the identity and the key version stay as they are.
+
+   ```bash
+   az storage account update -n <storage-account> -g <resource-group> \
+     --encryption-key-source Microsoft.Keyvault \
+     --encryption-key-vault https://<vault>.vault.azure.net \
+     --encryption-key-name <key-name>
+   ```
+
+2. Run the `az storage account show` command again and check that `keyVaultUri` no longer ends in `/`.
+3. Run `terraform apply` for the upgrade. With the URI already normalised, only the identity changes and the apply
+   succeeds.
+
+The details are in the
+[storage account module's upgrade notes](https://github.com/schubergphilis-ep/terraform-azure-mcaf-storage-account/blob/main/UPGRADING.md#known-issue-incompatiblevaluesforencryptionproperties-when-upgrading-an-account-that-has-a-cmk).
+
+### Am I affected? (v3.0.0)
+
+Run this in your configuration:
+
+```bash
+grep -rnE 'system_assigned_identity_enabled|user_assigned_identities' .
+```
+
+- **No output**: nothing to remove.
+- **Output**: remove every hit that sets one of these inputs inside `boot_diag_storage_account`. Hits for other
+  resources or modules, such as `recovery_services_vault`, are not affected.
+
+The CMK check above is separate: it applies whenever `cmk_encryption_enabled = true`.
+
+### What to expect in the plan (v3.0.0)
+
+You don't need to act on any of these, but they show up in the plan. A removed resource is not destroyed.
+
+| Resource | Who sees it | What the plan shows |
+|---|---|---|
+| `module.boot_diag_storage_account[0].azurerm_user_assigned_identity.this` | `boot_diag_storage_account` is set | Created: the storage account's identity, with the same name as the account. |
+| `module.boot_diag_storage_account[0].azurerm_storage_account.this` | `boot_diag_storage_account` is set | In-place update: the identity becomes the module's `UserAssigned` identity, the network rules get the storage data scanner `private_link_access` (unless you set `allow_storage_data_scanner_private_link_access = false`), and with a CMK `customer_managed_key` is set on the account itself. If the plan wants to replace the account, stop. |
+| `module.boot_diag_storage_account[0].azurerm_storage_account_customer_managed_key.this[0]` | `cmk_encryption_enabled = true` | Removed from state without being destroyed. The account keeps its CMK. |
+| `module.boot_diag_storage_account[0].azurerm_role_assignment.cmk[0]` | `cmk_encryption_enabled = true` | Created for the new identity. If you used the system-assigned identity, its old assignment is destroyed. |
+| `module.boot_diag_storage_account[0].time_sleep.cmk_role_propagation[0]` | `cmk_encryption_enabled = true` | Created: waits 60 seconds for the role assignment to take effect before the account is updated, so the apply takes that much longer. |
+
+If the plan shows other replacements or destroys, first check that you have removed the inputs above.
+
 ## Upgrading to v2.0.0
 
 v2.0.0 has three breaking changes. Check all three:
